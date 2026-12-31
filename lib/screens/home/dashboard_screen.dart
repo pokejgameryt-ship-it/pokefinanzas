@@ -75,6 +75,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _db.getTotalCashExpense(),
         _db.getTotalBankIncome(),
         _db.getTotalBankExpense(),
+        _db.getBalanceAdjustments(),
       ]);
 
       // Ahorro: balance from expenses only (no paired income)
@@ -93,23 +94,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
 
       if (mounted) {
+        final adj = results[15] as Map<String, double>;
+        final cashAdj = adj['cash'] ?? 0;
+        final bankAdj = adj['bank'] ?? 0;
+        final savingsAdj = adj['savings'] ?? 0;
         setState(() {
           _totalIncome = results[0] as double;
           _totalExpenses = results[1] as double;
           _incomeCount = (results[2] as List).length;
           _expenseCount = (results[3] as List).length;
-          _totalBalance = (results[4] as double) + totalAhorroSpent;
+          _totalBalance = (results[4] as double) + totalAhorroSpent + cashAdj + bankAdj + savingsAdj;
           _weeklyIncome = results[5] as double;
           _weeklyExpenses = results[6] as double;
           _activeGoal = results[7] as Goal?;
           _currentDistribution = results[8] as SavingsDistribution?;
           _cashIncome = results[9] as double;
           _cashExpense = results[10] as double;
-          _totalCashIncome = results[11] as double;
+          _totalCashIncome = (results[11] as double) + cashAdj;
           _totalCashExpense = results[12] as double;
-          _totalBankIncome = results[13] as double;
+          _totalBankIncome = (results[13] as double) + bankAdj;
           _totalBankExpense = results[14] as double;
-          _totalAhorroSpent = totalAhorroSpent;
+          _totalAhorroSpent = totalAhorroSpent + savingsAdj;
           _monthAhorroSpent = monthAhorroSpent;
           _isLoading = false;
         });

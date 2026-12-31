@@ -44,6 +44,126 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) setState(() => _autoRedistributionEnabled = enabled);
   }
 
+  Future<void> _showBalanceAdjustmentDialog() async {
+    final db = DatabaseService.instance;
+    final adjustments = await db.getBalanceAdjustments();
+
+    // Calculate current balances
+    final cashIncome = await db.getTotalCashIncome();
+    final cashExpense = await db.getTotalCashExpense();
+    final bankIncome = await db.getTotalBankIncome();
+    final bankExpense = await db.getTotalBankExpense();
+
+    // Ahorro balance
+    double savings = 0;
+    for (final e in await db.getAllExpenses()) {
+      if (e.category != 'Ahorro') continue;
+      final isBankToAhorro = e.description != null && e.description!.startsWith('Ahorro:');
+      savings += isBankToAhorro ? e.amount : -e.amount;
+    }
+
+    // Current adjusted balances
+    final currentCash = cashIncome - cashExpense + (adjustments['cash'] ?? 0);
+    final currentBank = bankIncome - bankExpense + (adjustments['bank'] ?? 0);
+    final currentSavings = savings + (adjustments['savings'] ?? 0);
+
+    final cashController = TextEditingController(text: currentCash.toStringAsFixed(2));
+    final bankController = TextEditingController(text: currentBank.toStringAsFixed(2));
+    final savingsController = TextEditingController(text: currentSavings.toStringAsFixed(2));
+
+    if (!mounted) return;
+
+    final result = await showDialog<Map<String, double>>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ajustar dinero real'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Estos ajustes NO afectan a distribuciones ni presupuestos. '
+                'Solo corrigen el saldo mostrado en el Dashboard.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 16),
+              // Cash
+              Text('Efectivo', style: Theme.of(ctx).textTheme.titleSmall),
+              Text('Calculado: ${Formatters.formatCurrency(cashIncome - cashExpense)}', style: TextStyle(fontSize: 11, color: Colors.grey)),
+              const SizedBox(height: 4),
+              TextField(
+                controller: cashController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Saldo real efectivo',
+                  prefixIcon: Icon(Icons.money_rounded),
+                  suffixText: '€',
+                ),
+              ),
+              const SizedBox(height: 12),
+              // Bank
+              Text('Banco', style: Theme.of(ctx).textTheme.titleSmall),
+              Text('Calculado: ${Formatters.formatCurrency(bankIncome - bankExpense)}', style: TextStyle(fontSize: 11, color: Colors.grey)),
+              const SizedBox(height: 4),
+              TextField(
+                controller: bankController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Saldo real banco',
+                  prefixIcon: Icon(Icons.account_balance_rounded),
+                  suffixText: '€',
+                ),
+              ),
+              const SizedBox(height: 12),
+              // Savings
+              Text('Ahorro', style: Theme.of(ctx).textTheme.titleSmall),
+              Text('Calculado: ${Formatters.formatCurrency(savings)}', style: TextStyle(fontSize: 11, color: Colors.grey)),
+              const SizedBox(height: 4),
+              TextField(
+                controller: savingsController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Saldo real ahorro',
+                  prefixIcon: Icon(Icons.savings),
+                  suffixText: '€',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final cash = double.tryParse(cashController.text) ?? (cashIncome - cashExpense);
+              final bank = double.tryParse(bankController.text) ?? (bankIncome - bankExpense);
+              final sav = double.tryParse(savingsController.text) ?? savings;
+              Navigator.pop(ctx, {
+                'cash': cash - (cashIncome - cashExpense),
+                'bank': bank - (bankIncome - bankExpense),
+                'savings': sav - savings,
+              });
+            },
+            child: const Text('Guardar ajuste'),
+          ),
+        ],
+      ),
+    );
+
+    if (result != null && mounted) {
+      await db.setBalanceAdjustments(result);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ajuste de saldos guardado')),
+        );
+      }
+    }
+  }
+
   Future<void> _loadPackageInfo() async {
     try {
       final info = await PackageInfo.fromPlatform();
@@ -525,6 +645,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               }
             },
           ),
+          const Divider(),
+
+          // ── Ajuste manual de saldos ──
+          _SectionHeader(title: 'Ajuste manual de saldos'),
+          ListTile(
+            leading: const Icon(Icons.account_balance_wallet, color: Colors.teal),
+            title: const Text('Ajustar dinero real'),
+            subtitle: const Text('Corrige manualmente el saldo de efectivo, banco y ahorro (no afecta distribuciones ni presupuestos)'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _showBalanceAdjustmentDialog,
+          ),
+
           const Divider(),
           ListTile(
             leading: const Icon(Icons.delete_forever, color: Colors.red),

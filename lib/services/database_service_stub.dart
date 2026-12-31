@@ -62,6 +62,10 @@ abstract class DatabaseServiceInterface {
   Future<double> getCashIncomeByMonth(int month, int year);
   Future<double> getCashExpenseByMonth(int month, int year);
 
+  // Manual balance adjustments (don't affect distributions/budgets)
+  Future<Map<String, double>> getBalanceAdjustments();
+  Future<void> setBalanceAdjustments(Map<String, double> adjustments);
+
   // Notifications
   Future<void> insertNotification(AppNotification notification);
   Future<List<AppNotification>> getAllNotifications();

@@ -523,6 +523,43 @@ class DatabaseService implements DatabaseServiceInterface {
   }
 
   @override
+  Future<Map<String, double>> getBalanceAdjustments() async {
+    return {
+      'cash': _cashAdjustment,
+      'bank': _bankAdjustment,
+      'savings': _savingsAdjustment,
+    };
+  }
+
+  @override
+  Future<void> setBalanceAdjustments(Map<String, double> adjustments) async {
+    _cashAdjustment = adjustments['cash'] ?? 0;
+    _bankAdjustment = adjustments['bank'] ?? 0;
+    _savingsAdjustment = adjustments['savings'] ?? 0;
+    await FirebaseService.saveBalanceAdjustments(adjustments);
+  }
+
+  // Helper to get adjusted balances
+  Future<double> getAdjustedCashBalance() async {
+    return (await getTotalCashIncome()) - (await getTotalCashExpense()) + _cashAdjustment;
+  }
+
+  Future<double> getAdjustedBankBalance() async {
+    return (await getTotalBankIncome()) - (await getTotalBankExpense()) + _bankAdjustment;
+  }
+
+  Future<double> getAdjustedSavingsBalance() async {
+    // Calculate savings balance from expenses
+    double savings = 0;
+    for (final e in await getAllExpenses()) {
+      if (e.category != 'Ahorro') continue;
+      final isBankToAhorro = e.description != null && e.description!.startsWith('Ahorro:');
+      savings += isBankToAhorro ? e.amount : -e.amount;
+    }
+    return savings + _savingsAdjustment;
+  }
+
+  @override
   Future<double> getCashIncomeByMonth(int month, int year) async {
     double total = 0;
     for (final i in await getIncomesByMonth(month, year)) {
@@ -809,6 +846,11 @@ class DatabaseService implements DatabaseServiceInterface {
   int _globalRedistributionDay = 1;
   bool _redistributionEnabled = true;
   bool _autoRedistributionEnabled = true; // When false, only manual recalculation triggers redistribution
+
+  // === BALANCE ADJUSTMENTS (manual corrections, don't affect distributions) ===
+  double _cashAdjustment = 0;
+  double _bankAdjustment = 0;
+  double _savingsAdjustment = 0;
   final Map<String, RedistributionConfig> _redistributionConfigs = {};
   final List<RedistributionPreset> _redistributionPresets = [];
   final List<CategoryModel> _categories = [];
@@ -1053,6 +1095,14 @@ class DatabaseService implements DatabaseServiceInterface {
       _redistributionConfigs.addAll(await FirebaseService.loadRedistributionConfigs());
       _redistributionPresets.clear();
       _redistributionPresets.addAll(await FirebaseService.loadRedistributionPresets());
+    } catch (_) {}
+
+    // Load balance adjustments
+    try {
+      final adj = await FirebaseService.loadBalanceAdjustments();
+      _cashAdjustment = adj['cash'] ?? 0;
+      _bankAdjustment = adj['bank'] ?? 0;
+      _savingsAdjustment = adj['savings'] ?? 0;
     } catch (_) {}
 
     try {

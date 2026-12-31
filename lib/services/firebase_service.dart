@@ -155,6 +155,28 @@ class FirebaseService {
     } catch (_) {}
   }
 
+  // Balance adjustments (manual corrections for cash/bank/savings)
+  static Future<Map<String, double>> loadBalanceAdjustments() async {
+    if (_userId == null) return {};
+    try {
+      final url = Uri.parse('$_baseUrl/${_userPath()}/balanceAdjustments.json?auth=$_token');
+      final response = await http.get(url).timeout(_timeout);
+      if (response.statusCode == 200 && response.body != 'null') {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        return data.map((k, v) => MapEntry(k, (v as num).toDouble()));
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  static Future<void> saveBalanceAdjustments(Map<String, double> adjustments) async {
+    if (_userId == null) return;
+    try {
+      final url = Uri.parse('$_baseUrl/${_userPath()}/balanceAdjustments.json?auth=$_token');
+      await http.put(url, body: jsonEncode(adjustments)).timeout(_timeout);
+    } catch (_) {}
+  }
+
   static Future<void> deleteAllDistributions() async {
     if (_userId == null) return;
     final url = Uri.parse('$_baseUrl/${_userPath()}/distributions.json?auth=$_token');
